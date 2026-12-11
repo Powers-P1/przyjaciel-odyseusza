@@ -3,12 +3,13 @@
  * Ścieżka: POST /api/contact
  *
  * Zmienne środowiskowe (Pages → Settings → Environment variables):
- *   SMTP_USERNAME       – stała skrzynka bartek@przyjacielodyseusza.pl
- *   SMTP_PASSWORD       – sekret istniejącej skrzynki OVH
+ *   FORM_SMTP_PASSWORD  – hasło oddzielnej skrzynki formularza w OVH
+ *   SMTP_USERNAME       – adres używany bez FORM_SMTP_PASSWORD
+ *   SMTP_PASSWORD       – hasło używane bez FORM_SMTP_PASSWORD
  *   TURNSTILE_SECRET    – sekret ochrony antyspamowej
  *   TURNSTILE_HOSTNAMES – dokładne hosty frontendu dla danego środowiska
  */
-import { MAILBOX, sendSmtpMessage } from '../../src/server/smtp.js';
+import { FORM_MAILBOX, MAILBOX, sendSmtpMessage } from '../../src/server/smtp.js';
 const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 const VERIFY_TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 32_768;
@@ -134,7 +135,10 @@ return async function onRequestPost({ request, env }) {
   if (invalid.length) return respond(422, { ok: false, error: 'validation', fields: invalid }, wantsJson);
 
   const expectedHosts = new Set((env.TURNSTILE_HOSTNAMES || '').split(',').map((host) => host.trim()).filter(Boolean));
-  if (env.SMTP_USERNAME !== MAILBOX || !env.SMTP_PASSWORD || !env.TURNSTILE_SECRET || !expectedHosts.size) {
+  const formPassword = env.FORM_SMTP_PASSWORD;
+  const smtpUsername = formPassword ? FORM_MAILBOX : env.SMTP_USERNAME;
+  const smtpPassword = formPassword || env.SMTP_PASSWORD;
+  if ((!formPassword && smtpUsername !== MAILBOX) || !smtpPassword || !env.TURNSTILE_SECRET || !expectedHosts.size) {
     return respond(500, { ok: false, error: 'not_configured' }, wantsJson);
   }
 
@@ -185,7 +189,7 @@ return async function onRequestPost({ request, env }) {
 
   let sent = false;
   try {
-    const result = await sendMail(payload, { username: env.SMTP_USERNAME, password: env.SMTP_PASSWORD });
+    const result = await sendMail(payload, { username: smtpUsername, password: smtpPassword });
     sent = result?.accepted === true;
   } catch (err) {
     const timedOut = err && err.message === 'mail_timeout';

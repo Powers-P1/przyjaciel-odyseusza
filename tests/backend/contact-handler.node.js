@@ -83,6 +83,18 @@ test('fast valid submissions use the fixed account and Reply-To, ignoring client
   assert.notEqual(sent[0].mail.subject, 'ignored');
 });
 
+test('the contact endpoint passes the dedicated sender and preserves the visitor Reply-To', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(VERIFIED));
+  const password = 'form-smtp-test-only';
+  const sendMail = t.mock.fn(async () => ({ accepted: true }));
+  const response = await call(VALID, { ...ENV, FORM_SMTP_PASSWORD: password }, sendMail);
+  assert.equal(response.status, 200);
+  assert.equal(sendMail.mock.callCount(), 1);
+  const [mail, credentials] = sendMail.mock.calls[0].arguments;
+  assert.deepEqual(credentials, { username: 'formularz@przyjacielodyseusza.pl', password });
+  assert.equal(mail.replyTo, VALID.email);
+});
+
 test('verification outages and non-JSON responses do not send mail', async (t) => {
   const verify = t.mock.method(globalThis, 'fetch', async () => new Response('unavailable', { status: 503 }));
   const sendMail = t.mock.fn();

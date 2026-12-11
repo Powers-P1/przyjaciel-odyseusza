@@ -2,6 +2,12 @@
 export const MAILBOX = 'bartek@przyjacielodyseusza.pl';
 const encoder = new TextEncoder();
 
+export const FORM_MAILBOX = 'formularz@przyjacielodyseusza.pl';
+
+function isAllowedSmtpSender(address) {
+  return address === MAILBOX || address === FORM_MAILBOX;
+}
+
 function base64(value) {
   let bytes = '';
   for (const byte of encoder.encode(value)) bytes += String.fromCharCode(byte);
@@ -23,12 +29,13 @@ function encodedHeader(value) {
   return words.join('\r\n ');
 }
 
-export function formatMessage({ replyTo, subject, text, messageId, now = new Date() }) {
+export function formatMessage({ replyTo, subject, text, messageId, now = new Date() }, sender = MAILBOX) {
+  if (!isAllowedSmtpSender(sender)) throw new Error('not_configured');
   if (!/^[\x21-\x7e]+$/.test(replyTo) || /[<>(),;:"\\]/.test(replyTo)) throw new Error('invalid_reply_to');
   if (!/^[a-f0-9-]+$/i.test(messageId)) throw new Error('invalid_message_id');
   const body = base64(text.replace(/\r\n|\r|\n/g, '\r\n')).match(/.{1,76}/g)?.join('\r\n') || '';
   return [
-    `From: ${encodedHeader('Formularz – Przyjaciel Odyseusza')} <${MAILBOX}>`,
+    `From: ${encodedHeader('Formularz – Przyjaciel Odyseusza')} <${sender}>`,
     `To: <${MAILBOX}>`, `Reply-To: <${replyTo}>`, `Subject: ${encodedHeader(subject)}`,
     `Date: ${now.toUTCString()}`, `Message-ID: <${messageId}@przyjacielodyseusza.pl>`,
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64',
@@ -37,8 +44,8 @@ export function formatMessage({ replyTo, subject, text, messageId, now = new Dat
 }
 
 export async function sendSmtpMessage(mail, credentials, socketFactory) {
-  if (credentials.username !== MAILBOX || typeof credentials.password !== 'string' || !credentials.password) throw new Error('not_configured');
-  const mime = formatMessage(mail);
+  if (!isAllowedSmtpSender(credentials.username) || typeof credentials.password !== 'string' || !credentials.password) throw new Error('not_configured');
+  const mime = formatMessage(mail, credentials.username);
   const connect = socketFactory || (await import('cloudflare:sockets')).connect;
   const socket = connect({ hostname: 'smtp.mail.ovh.net', port: 465 }, { secureTransport: 'on', allowHalfOpen: false });
   let reader;
@@ -86,7 +93,7 @@ export async function sendSmtpMessage(mail, credentials, socketFactory) {
       const capabilities = await command('EHLO przyjacielodyseusza.pl', [250]);
       if (!/^250[ -]AUTH\b[^\n]*\bPLAIN\b/im.test(capabilities)) throw new Error('mail_failed');
       await command('AUTH PLAIN ' + base64('\0' + credentials.username + '\0' + credentials.password), [235]);
-      await command(`MAIL FROM:<${MAILBOX}>`, [250]);
+      await command(`MAIL FROM:<${credentials.username}>`, [250]);
       await command(`RCPT TO:<${MAILBOX}>`, [250, 251]);
       await command('DATA', [354]);
       // The base64 body cannot inject SMTP commands or an early end-of-data marker.

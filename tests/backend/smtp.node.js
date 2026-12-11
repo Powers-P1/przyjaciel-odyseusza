@@ -50,6 +50,16 @@ test('authentication rejection stops before MAIL, RCPT and DATA', async () => {
   assert.equal(fake.record.closed, true);
 });
 
+test('the form mailbox matches From and MAIL FROM while delivery stays with Bartek', async () => {
+  const sender = 'formularz@przyjacielodyseusza.pl';
+  const fake = relay();
+  await sendSmtpMessage(MAIL, { ...CREDS, username: sender }, fake.connect);
+  assert.ok(fake.record.writes.includes(`MAIL FROM:<${sender}>\r\n`));
+  assert.deepEqual(fake.record.writes.filter(command => command.startsWith('RCPT TO:')), [`RCPT TO:<${MAILBOX}>\r\n`]);
+  assert.ok(fake.record.mime.split('\r\n').find(line => line.startsWith('From:')).endsWith(`<${sender}>`));
+  assert.ok(fake.record.mime.includes(`\r\nTo: <${MAILBOX}>\r\nReply-To: <${MAIL.replyTo}>\r\n`));
+});
+
 test('server rejection after DATA is an error; closing after an accepted mail is success', async () => {
   await assert.rejects(sendSmtpMessage(MAIL, CREDS, relay({ finalCode: 554 }).connect), /mail_failed/);
   assert.equal((await sendSmtpMessage(MAIL, CREDS, relay({ closeFails: true }).connect)).accepted, true);

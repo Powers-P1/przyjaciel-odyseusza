@@ -28,7 +28,7 @@
     "lighthouse": "^13.4.1",
     "wait-on": "^8.0.3",
     "web-vitals": "6.2.3",
-    "wrangler": "^4.132.0"
+    "wrangler": "^4.171.0"
   },
   "engines": {
     "node": ">=22"
